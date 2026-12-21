@@ -4,30 +4,48 @@ name: Build TEST AI APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Extract project
         run: |
-          unzip -q TEST_AI_Bottom_Answer.zip -d extracted
-          echo "PROJECT_DIR=$(find extracted -name settings.gradle -printf '%h\n' | head -1)" >> $GITHUB_ENV
+          mkdir -p extracted
+          unzip -o TEST_AI_Bottom_Answer.zip -d extracted
+          PROJECT_DIR=$(find extracted -name settings.gradle -printf '%h\n' | head -1)
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-java@v4
+      - name: Fix ML Kit import
+        run: |
+          JAVA_FILE=$(find extracted -name CaptureService.java | head -1)
+          sed -i '/^package .*;/a import com.google.mlkit.vision.text.latin.TextRecognizerOptions;' "$JAVA_FILE"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: gradle/gradle-build-action@v3
+      - name: Build APK
+        uses: gradle/gradle-build-action@v3
         with:
           gradle-version: '8.9'
           arguments: -p ${{ env.PROJECT_DIR }} assembleDebug
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
           name: TEST-AI-APK
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
